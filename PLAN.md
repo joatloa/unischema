@@ -6,7 +6,7 @@ How `unischema` gets built, and how Authr moves onto it afterwards. [RUNTIME_SCH
 
 So that it still fits Authr in the end, the tests use Authr's own tables from the start: `user`, `session`, `account` and `verification`, with renamed columns, fields of the application, and a plugin that adds a field and a table. They are a copy, so Authr is only read.
 
-Milestones 0 to 3 are done.
+Milestones 0 to 4 are done.
 
 | Milestone | Result |
 | --- | --- |
@@ -50,6 +50,16 @@ Decided while building milestones 0 to 3:
 | A string gets its first index, and has no length | Refused | Its column would change from `text` to `varchar(255)`. `with_max_length` from the start avoids it |
 | Order of drops | Last, after data steps | A data step can still read the old columns |
 | Tests that write files | `Migrations::read_only(false)` | Otherwise they fail in CI |
+
+Decided while building milestone 4:
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Which fields of an entity are additional | Those added after `register_entity` | Authr's own fields must not appear in requests twice. **In milestone 7, Authr has to add the application's fields after it registers `user` and `session`**, not before |
+| What `E` is before there is a derive macro | The trait `EntityName`, which only has the logical name | Milestone 5 can build on it, or be left out |
+| A required field that nothing can supply | Found by `Input::check` for `Create`, not by `Schema::check` | Only a request that creates a record needs a value. Authr checks it at startup, and has to call `Input::check` for that |
+| Names of the OpenAPI components | `UserCreateFields`, `UserUpdateFields`, `UserFields` | They follow from the entity. In Authr, they replace `SignUpAdditionalFields` and the others |
+| Order of errors | Additional fields are checked before the handler runs | Authr checks the session, the email and the name first. To keep that, a handler takes `Result<Input<..>, UnirouteError>` |
 
 ## What I tested
 
@@ -156,10 +166,10 @@ Everything here is a pure function, without a database or files.
 
 ## 4. Requests
 
-- [ ] Copy `client_input`, `returned_fields` and the OpenAPI schemas from Authr.
-- [ ] `Input<T, E, Create>` and `Input<T, E, Update>`. The known keys of `T` go to the struct, and the others are checked against the fields of `E`. The names of `T` count as reserved, so that a field cannot hide one.
-- [ ] Find the schema in the router's application data. If it is missing, that is an internal error.
-- [ ] Rebuild Authr's `/sign-up/email` and `/update-user` as small test endpoints, and copy the cases from its `config/additional_fields.rs`.
+- [x] Copy `client_input`, `returned_fields` and the OpenAPI schemas from Authr.
+- [x] `Input<T, E, Create>` and `Input<T, E, Update>`. The known keys of `T` go to the struct, and the others are checked against the fields of `E`. The names of `T` count as reserved, so that a field cannot hide one.
+- [x] Find the schema in the router's application data. If it is missing, that is an internal error.
+- [x] Rebuild Authr's `/sign-up/email` and `/update-user` as small test endpoints, and copy the cases from its `config/additional_fields.rs`.
 
 **Done when** these endpoints accept, reject and document the same as Authr's, with the same codes and messages.
 

@@ -15,3 +15,8 @@ Not released yet.
   - `compare` finds the changes between a `Snapshot` and a schema, without a database.
   - `check` compares a database with the schema when the application starts.
   - `create_tables` creates everything in a new database.
+- `EntityDef::additional_fields`: the fields that were added after an entity was registered.
+- The `http` feature, for Uniroute:
+  - `Input` reads a JSON body with typed and additional fields, and `client_input` checks additional fields from other sources.
+  - `returned_fields` leaves out of responses what clients may not see.
+  - `openapi_components` describes the additional fields in the OpenAPI document.

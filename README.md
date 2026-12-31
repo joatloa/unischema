@@ -2,7 +2,7 @@
 
 **Database tables described in Rust, while the program runs.**
 
-Unischema keeps one description of your tables, to which every part of a program can add. From it, Unischema writes migration files for SQLite, PostgreSQL and MySQL, and checks the database when the application starts.
+Unischema keeps one description of your tables, to which every part of a program can add. From it, Unischema writes migration files for SQLite, PostgreSQL and MySQL, and checks the database when the application starts. It also reads and documents the fields that others added, in requests and responses.
 
 The distinction to an ORM is deliberate: **Unischema owns the description of the tables; you own the queries.** It has no relations, no lazy loading and no query language.
 
@@ -24,6 +24,11 @@ The distinction to an ORM is deliberate: **Unischema owns the description of the
   - [Changes by hand](#changes-by-hand)
   - [Moving data](#moving-data)
   - [Checking at startup](#checking-at-startup)
+- [Requests](#requests)
+  - [Reading a body](#reading-a-body)
+  - [Reporting errors](#reporting-errors)
+  - [Responses](#responses)
+  - [OpenAPI](#openapi)
 - [Limits](#limits)
 - [Development](#development)
 - [License](#license)
@@ -40,17 +45,17 @@ If all your tables are known, handwritten migrations with SQLx or Diesel are sim
 
 ## Status
 
-Unischema is in development, driven by the needs of the Authr library, and not published yet. [PLAN.md](PLAN.md) lists what is done. Reading and writing rows, and fields in requests, are still missing.
+Unischema is in development, driven by the needs of the Authr library, and not published yet. [PLAN.md](PLAN.md) lists what is done. Reading and writing rows is still missing.
 
 The minimum supported Rust version is 1.100.
 
 ## Installation
 
-Unischema expects the repositories of [Uniquery](https://github.com/joatloa/uniquery) and [Unidatabase](https://github.com/joatloa/unidatabase) next to its own, until they are published:
+Unischema expects the repositories of [Uniquery](https://github.com/joatloa/uniquery), [Unidatabase](https://github.com/joatloa/unidatabase) and [Uniroute](https://github.com/joatloa/uniroute) next to its own, until they are published:
 
 ```toml
 [dependencies]
-unischema = { path = "../unischema", features = ["migrate"] }
+unischema = { path = "../unischema", features = ["migrate", "http"] }
 
 [patch.crates-io]
 uniquery = { path = "../uniquery" }
@@ -60,8 +65,9 @@ uniquery = { path = "../uniquery" }
 |---|---|
 | none (default) | Describing tables, and checking values |
 | `migrate` | Migration files, the check at startup and `create_tables` |
+| `http` | Additional fields in requests, responses and the OpenAPI document, with Uniroute |
 
-A library that only adds to a schema does not need `migrate`.
+A library that only adds to a schema needs neither.
 
 ## Quick start
 
@@ -313,6 +319,125 @@ async fn start(pool: &PgPool, schema: &Schema) -> Result<(), MigrateError> {
 ```
 
 `check` only reads. It lists every table, column, index and reference that is missing, and columns that are `NOT NULL` although the field is optional. It does not compare types, and ignores what the database has in addition.
+
+## Requests
+
+A handler knows the keys of its own request body, but not the fields that the application and plugins added to an entity. These **additional fields** are those that were added after the entity was registered:
+
+```rust
+use unischema::{EntityDef, FieldDef, FieldType, Schema, SchemaError};
+
+fn schema() -> Result<Schema, SchemaError> {
+    let mut schema = Schema::new();
+    // The fields of the entity itself come first...
+    schema.register_entity(
+        EntityDef::new("user", "users")
+            .with_field(FieldDef::new("id", "id", FieldType::Id))?
+            .with_field(FieldDef::new("name", "name", FieldType::String))?,
+    )?;
+
+    // ...and additional ones later.
+    schema.require_entity_mut("user")?.add_field(
+        FieldDef::new("locale", "locale", FieldType::String)
+            .with_required(false)
+            .with_input(true),
+    )?;
+
+    Ok(schema)
+}
+```
+
+### Reading a body
+
+`Input` is an extractor for [Uniroute](https://github.com/joatloa/uniroute). It gives the known keys to a struct, and checks the others against the entity:
+
+```rust
+use serde::Deserialize;
+use unischema::{EntityName, Schema, http::{Input, Update}};
+use uniroute::{Endpoint, Method, RouteError, Router};
+
+struct User;
+
+impl EntityName for User {
+    const NAME: &'static str = "user";
+}
+
+#[derive(Deserialize)]
+struct UpdateUserRequest {
+    name: Option<String>,
+}
+
+async fn update_user(input: Input<UpdateUserRequest, User, Update>) -> String {
+    let (body, additional) = input.into_parts();
+
+    format!("name: {:?}, {} more", body.name, additional.len())
+}
+
+fn router(schema: Schema) -> Result<Router, RouteError> {
+    Router::new().app_data(schema).endpoint(
+        Endpoint::path("/user")
+            .method(Method::PATCH)
+            .handler(update_user),
+    )
+}
+```
+
+| | `Create` | `Update` |
+|---|---|---|
+| Unknown field, or one without `with_input(true)` | Rejected | Rejected |
+| Value of the wrong type, or that the validator rejects | Rejected | Rejected |
+| Field that was not sent | Gets its default, or is rejected if it is required | Left out |
+
+The struct cannot use `#[serde(flatten)]`, and no additional field can have the name of one of its keys. Call `Input::<UpdateUserRequest, User, Update>::check(&schema)` when the application starts to find such mistakes. Otherwise, every request fails with status 500.
+
+For values that do not come from a JSON body, use `client_input`.
+
+### Reporting errors
+
+A rejected field is a `FieldError`, with a stable code, the name of the field and a message:
+
+```rust
+use serde_json::json;
+use unischema::FieldError;
+use uniroute::{HttpResponse, Router};
+
+let router = Router::new().on_error(|error, _request| async move {
+    match error.downcast_ref::<FieldError>() {
+        Some(field) => HttpResponse::build(error.status()).json(json!({
+            "code": field.code(),
+            "field": field.field,
+            "message": field.to_string(),
+        })),
+        None => HttpResponse::build(error.status()).finish(),
+    }
+});
+```
+
+| Code | Meaning |
+|---|---|
+| `FIELD_UNKNOWN` | Nobody declared the field |
+| `FIELD_READ_ONLY` | Clients may not set it |
+| `FIELD_REQUIRED` | It is required, but was not sent |
+| `FIELD_INVALID` | The value is not accepted |
+
+`Input` is read before the handler runs. If the handler has to reject a request for another reason first, for example because nobody is signed in, take a `Result<Input<..>, UnirouteError>` and look at it afterwards.
+
+### Responses
+
+`returned_fields(entity, &fields)` leaves out what has `with_returned(false)`, and sets missing values to `null`. Flatten the result into your response.
+
+### OpenAPI
+
+Give each `Input` an alias, and use it as the `request_body` of `#[utoipa::path]`:
+
+```rust,ignore
+type UpdateUserInput = Input<UpdateUserRequest, User, Update>;
+
+#[utoipa::path(patch, path = "/user", request_body = UpdateUserInput, responses(...))]
+async fn update_user(input: UpdateUserInput) { /* ... */ }
+```
+
+It refers to a component that depends on the schema. `openapi_components(entity)` builds these components, which you add to the document of the router: `UserCreateFields`, `UserUpdateFields` and `UserFields`. For responses, `AdditionalFieldsOf` stands for the last one.
 
 ## Limits
 

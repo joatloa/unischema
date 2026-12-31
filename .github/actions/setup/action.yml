@@ -26,6 +26,10 @@ runs:
       with:
         repository: joatloa/unidatabase
         path: unidatabase
+    - uses: actions/checkout@v6
+      with:
+        repository: joatloa/uniroute
+        path: uniroute
 
     - uses: dtolnay/rust-toolchain@master
       with:

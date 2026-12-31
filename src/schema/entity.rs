@@ -22,6 +22,22 @@ pub struct IndexDef {
 
 // -------------------- Entity --------------------
 
+/// Names an entity by a type, for code that has no value of it.
+///
+/// ```
+/// use unischema::EntityName;
+///
+/// struct User;
+///
+/// impl EntityName for User {
+///     const NAME: &'static str = "user";
+/// }
+/// ```
+pub trait EntityName: 'static {
+    /// The logical name of the entity.
+    const NAME: &'static str;
+}
+
 /// A logical entity and the database table it maps to.
 ///
 /// The logical name is what code uses; the table name is what is used in SQL.
@@ -55,6 +71,9 @@ pub struct EntityDef {
     owner: Owner,
     fields: Vec<FieldDef>,
 
+    /// How many of the fields were there when the entity was registered.
+    own_fields: Option<usize>,
+
     /// The indexes over several fields.
     indexes: Vec<IndexDef>,
 
@@ -75,6 +94,7 @@ impl EntityDef {
             table_name: table.into(),
             owner: Owner::default(),
             fields: Vec::new(),
+            own_fields: None,
             indexes: Vec::new(),
             reserved_names: HashSet::new(),
             registrant: Owner::default(),
@@ -277,6 +297,11 @@ impl EntityDef {
         }
     }
 
+    /// Makes every field that is added from now on an additional one.
+    pub(super) fn complete(&mut self) {
+        self.own_fields = Some(self.fields.len());
+    }
+
     /// The same entity with another table, and with every field changed by
     /// `change`, which keeps the logical names.
     pub(super) fn renamed(
@@ -300,7 +325,7 @@ impl EntityDef {
         Ok(renamed)
     }
 
-    pub(super) fn invalid_field(&self, field: &FieldDef, reason: String) -> SchemaError {
+    pub(crate) fn invalid_field(&self, field: &FieldDef, reason: String) -> SchemaError {
         SchemaError::InvalidField {
             entity: self.logical_name.clone(),
             field: field.logical_name().to_owned(),
@@ -329,6 +354,17 @@ impl EntityDef {
     /// Returns the entity's fields in registration order.
     pub fn fields(&self) -> &[FieldDef] {
         &self.fields
+    }
+
+    /// Returns the fields that were added after the entity was registered, by
+    /// the application or by plugins.
+    ///
+    /// Whoever registered the entity does not know them, so they have to be
+    /// handled at run time. An entity that is not registered has none.
+    pub fn additional_fields(&self) -> &[FieldDef] {
+        let own_fields = self.own_fields.unwrap_or(self.fields.len());
+
+        &self.fields[own_fields..]
     }
 
     /// Looks up a field by its logical name.

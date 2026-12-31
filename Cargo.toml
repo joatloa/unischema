@@ -24,10 +24,16 @@ serde_json = "1"
 # Error handling
 thiserror = "2"
 
-# Migrations
+# Snapshots and request bodies
 serde = { version = "1", features = ["derive"], optional = true }
+
+# Migrations
 unidatabase = { path = "../unidatabase", version = "0.2.0", default-features = false, optional = true }
 uniquery = { path = "../uniquery", version = "0.3.0", features = ["chrono", "json"], optional = true }
+
+# Requests
+uniroute = { path = "../uniroute", version = "0.3.0", optional = true }
+utoipa = { version = "6", optional = true }
 
 [dev-dependencies]
 # Database adapters used by the integration suite
@@ -49,6 +55,9 @@ default = []
 # Snapshot, comparison, migration files and startup check
 migrate = ["dep:serde", "dep:unidatabase", "dep:uniquery", "chrono/clock"]
 
+# Additional fields in requests, responses and the OpenAPI document
+http = ["dep:serde", "dep:uniroute", "dep:utoipa"]
+
 [[test]]
 name = "schema"
 path = "tests/schema/main.rs"
@@ -57,6 +66,11 @@ path = "tests/schema/main.rs"
 name = "migrate"
 path = "tests/migrate/main.rs"
 required-features = ["migrate"]
+
+[[test]]
+name = "http"
+path = "tests/http/main.rs"
+required-features = ["http"]
 
 # Unidatabase asks for the published version.
 [patch.crates-io]

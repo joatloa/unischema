@@ -7,7 +7,7 @@ mod name;
 mod overrides;
 mod owner;
 
-pub use entity::{EntityDef, IndexDef};
+pub use entity::{EntityDef, EntityName, IndexDef};
 pub use error::{FieldError, FieldErrorKind, SchemaError};
 pub use field::{FieldDef, FieldType, OnDelete, Reference};
 pub use overrides::Overrides;
@@ -100,6 +100,9 @@ impl Schema {
     /// Fails without modifying the registry if a name is invalid, or if the
     /// logical entity name or database table is already registered. Tables are
     /// compared without regard to case.
+    ///
+    /// Fields that are added afterwards are
+    /// [additional](EntityDef::additional_fields).
     pub fn register_entity(&mut self, mut entity: EntityDef) -> Result<(), SchemaError> {
         validate_name("entity", entity.logical_name())?;
         validate_name("table", entity.table_name())?;
@@ -122,6 +125,7 @@ impl Schema {
         }
 
         entity.set_registrant(&self.registrant);
+        entity.complete();
         self.entities.push(entity);
         Ok(())
     }

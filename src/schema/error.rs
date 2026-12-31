@@ -125,6 +125,16 @@ pub enum SchemaError {
         Vec<String>,
     ),
 
+    /// A type cannot be the known part of a request body.
+    #[error(
+        "`{0}` cannot be combined with additional fields: it has to be a struct with named \
+         fields, without `#[serde(flatten)]`"
+    )]
+    UnsupportedInput(
+        /// The name of the type.
+        &'static str,
+    ),
+
     /// Two data steps have the same identifier.
     #[error("data step '{0}' is already registered")]
     DataStepAlreadyExists(String),

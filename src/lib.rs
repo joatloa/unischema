@@ -49,6 +49,10 @@
     doc = "- [`migrate`] compares a schema with the last migration, writes files and checks
   databases."
 )]
+#![cfg_attr(
+    feature = "http",
+    doc = "- [`http`] reads and documents fields that a handler does not know."
+)]
 //!
 //! # Logical names
 //!
@@ -59,8 +63,13 @@
 //! # Features
 //!
 //! - `migrate` adds the module of the same name, and needs Uniquery and
-//!   Unidatabase. It is not enabled by default.
+//!   Unidatabase.
+//! - `http` adds the module of the same name, and needs Uniroute and Utoipa.
+//!
+//! None is enabled by default.
 
+#[cfg(feature = "http")]
+pub mod http;
 #[cfg(feature = "migrate")]
 pub mod migrate;
 mod schema;
@@ -68,6 +77,6 @@ mod schema;
 pub use schema::*;
 
 /// Compiles the README examples as part of `cargo test`.
-#[cfg(all(doctest, feature = "migrate"))]
+#[cfg(all(doctest, feature = "http", feature = "migrate"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;

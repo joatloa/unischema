@@ -308,3 +308,27 @@ fn the_tables_of_authr_can_be_described() {
     let user = schema.require_entity_mut("user").unwrap();
     assert!(user.add_field(string("password")).is_err());
 }
+
+// -------------------- Additional Fields --------------------
+
+#[test]
+fn fields_are_additional_after_the_entity_was_registered() {
+    let names = |entity: &EntityDef| -> Vec<String> {
+        let fields = entity.additional_fields().iter();
+        fields
+            .map(|field| field.logical_name().to_owned())
+            .collect()
+    };
+
+    // ----- Before
+    let user = EntityDef::new("user", "user").with_field(id()).unwrap();
+    assert!(names(&user).is_empty());
+
+    // ----- After
+    let mut schema = Schema::new();
+    schema.register_entity(user).unwrap();
+    let user = schema.require_entity_mut("user").unwrap();
+    assert!(names(user).is_empty());
+    user.add_field(string("bio")).unwrap();
+    assert_eq!(names(user), ["bio"]);
+}
