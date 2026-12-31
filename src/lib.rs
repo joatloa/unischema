@@ -1,0 +1,73 @@
+#![deny(missing_docs)]
+
+//! Unischema describes database tables in Rust, while the program runs.
+//!
+//! It is meant for libraries and applications whose tables are not known when
+//! they are compiled: because plugins add fields, or because the application
+//! chooses the names of tables and columns. Everyone adds to one [`Schema`], and
+//! conflicts are errors that name both sides.
+//!
+//! From that description, the `migrate` feature writes migration files for
+//! SQLite, PostgreSQL and MySQL, and checks a database when the application
+//! starts.
+//!
+//! # Example
+//!
+//! ```
+//! use unischema::{EntityDef, FieldDef, FieldType, OnDelete, Schema};
+//!
+//! let user = EntityDef::new("user", "users")
+//!     .with_field(FieldDef::new("id", "id", FieldType::Id))?
+//!     .with_field(FieldDef::new("email", "email", FieldType::String).with_unique(true))?;
+//!
+//! let note = EntityDef::new("note", "notes")
+//!     .with_field(FieldDef::new("id", "id", FieldType::Id))?
+//!     .with_field(
+//!         FieldDef::new("authorId", "author_id", FieldType::Id)
+//!             .with_references("user", OnDelete::Cascade)
+//!             .with_index(true),
+//!     )?
+//!     .with_field(FieldDef::new("text", "text", FieldType::String))?;
+//!
+//! let mut schema = Schema::new();
+//! schema.register_entities([user, note])?;
+//! schema.check()?;
+//! # Ok::<(), unischema::SchemaError>(())
+//! ```
+//!
+//! # Main components
+//!
+//! - [`Schema`] is the registry of all entities. It checks what they reference,
+//!   and orders them.
+//! - [`EntityDef`] maps a logical name to a table, and has fields and indexes.
+//! - [`FieldDef`] maps a logical name to a column. It has a [`FieldType`], and
+//!   knows its default, its validation and who may set or see it.
+//! - [`Owner`] names who declared something, for errors.
+//! - [`Overrides`] let an application rename and hide what a plugin declares.
+#![cfg_attr(
+    feature = "migrate",
+    doc = "- [`migrate`] compares a schema with the last migration, writes files and checks
+  databases."
+)]
+//!
+//! # Logical names
+//!
+//! Every entity and field has two names. Code uses the logical one, which never
+//! changes. The table or column is only used in SQL, and can be renamed at any
+//! time.
+//!
+//! # Features
+//!
+//! - `migrate` adds the module of the same name, and needs Uniquery and
+//!   Unidatabase. It is not enabled by default.
+
+#[cfg(feature = "migrate")]
+pub mod migrate;
+mod schema;
+
+pub use schema::*;
+
+/// Compiles the README examples as part of `cargo test`.
+#[cfg(all(doctest, feature = "migrate"))]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

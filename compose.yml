@@ -1,0 +1,51 @@
+# Databases for the integration suite. Start with `docker compose up -d --wait`.
+#
+#   POSTGRES_URL = postgres://postgres:1234@127.0.0.1:15432/unischema_test
+#   MYSQL_URL    = mysql://root:1234@127.0.0.1:13306/unischema_test
+#
+# Data lives in memory: tests create a schema or database named after their
+# process ID, so leftovers from an earlier run collide when an ID is reused.
+#
+# Authr and Unidatabase use the same ports, so only one of them can run.
+
+name: unischema
+
+services:
+  mysql:
+    image: mysql:8.4
+    command: ["--max-connections=1000"]
+    environment:
+      MYSQL_ROOT_PASSWORD: "1234"
+      MYSQL_DATABASE: unischema_test
+    ports:
+      - "127.0.0.1:13306:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  postgres:
+    image: postgres:17
+    command: ["postgres", "-c", "max_connections=1000"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "1234"
+      POSTGRES_DB: unischema_test
+    ports:
+      - "127.0.0.1:15432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d unischema_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s

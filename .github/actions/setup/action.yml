@@ -1,0 +1,41 @@
+name: Setup
+description: >-
+  Checks out the sibling repositories that Cargo.toml refers to, and installs
+  Rust. Unischema itself has to be checked out into `unischema`.
+
+inputs:
+  toolchain:
+    description: The Rust toolchain
+    default: stable
+  tools:
+    description: Cargo tools to install, separated by commas
+    default: ""
+  cache-key:
+    description: Separates the caches of jobs that build different things
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # Not needed any more once Cargo.toml only uses crates.io.
+    - uses: actions/checkout@v6
+      with:
+        repository: joatloa/uniquery
+        path: uniquery
+    - uses: actions/checkout@v6
+      with:
+        repository: joatloa/unidatabase
+        path: unidatabase
+
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: unischema
+        key: ${{ inputs.cache-key }}
+    - uses: taiki-e/install-action@v2
+      if: inputs.tools != ''
+      with:
+        tool: ${{ inputs.tools }}

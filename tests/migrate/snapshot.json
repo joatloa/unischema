@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "database": "sqlite",
+  "entities": {
+    "note": {
+      "table": "notes",
+      "fields": {
+        "author": {
+          "column": "author",
+          "type": "id",
+          "nullable": false,
+          "references": {
+            "entity": "user",
+            "onDelete": "cascade",
+            "constraint": "fk_notes_author"
+          }
+        },
+        "id": {
+          "column": "id",
+          "type": "id",
+          "nullable": false
+        },
+        "text": {
+          "column": "text",
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "indexes": {
+        "idx_notes_author": {
+          "fields": [
+            "author"
+          ],
+          "unique": false
+        }
+      }
+    },
+    "user": {
+      "table": "users",
+      "fields": {
+        "id": {
+          "column": "id",
+          "type": "id",
+          "nullable": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+[package]
+name = "unischema"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+authors = ["joatloa"]
+license = "MIT"
+description = "Describes database tables at run time, and writes and checks their migrations."
+readme = "README.md"
+repository = "https://github.com/joatloa/unischema"
+documentation = "https://docs.rs/unischema"
+keywords = ["database", "schema", "migration", "sql"]
+categories = ["database"]
+exclude = ["/tests/**"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+# Values, defaults and validation
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+serde_json = "1"
+
+# Error handling
+thiserror = "2"
+
+# Migrations
+serde = { version = "1", features = ["derive"], optional = true }
+unidatabase = { path = "../unidatabase", version = "0.2.0", default-features = false, optional = true }
+uniquery = { path = "../uniquery", version = "0.3.0", features = ["chrono", "json"], optional = true }
+
+[dev-dependencies]
+# Database adapters used by the integration suite
+unidatabase = { path = "../unidatabase", version = "0.2.0", features = ["full"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "migrate"] }
+diesel = { version = "2.4.1", default-features = false, features = ["std"] }
+diesel-async = { version = "0.10.1", default-features = false, features = ["deadpool", "migrations"] }
+diesel_migrations = "2.3"
+
+# Async testing
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+# Directories for migration files
+tempfile = "3"
+
+[features]
+default = []
+
+# Snapshot, comparison, migration files and startup check
+migrate = ["dep:serde", "dep:unidatabase", "dep:uniquery", "chrono/clock"]
+
+[[test]]
+name = "schema"
+path = "tests/schema/main.rs"
+
+[[test]]
+name = "migrate"
+path = "tests/migrate/main.rs"
+required-features = ["migrate"]
+
+# Unidatabase asks for the published version.
+[patch.crates-io]
+uniquery = { path = "../uniquery" }

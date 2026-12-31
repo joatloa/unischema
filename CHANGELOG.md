@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0
+
+Not released yet.
+
+### Added
+
+- `Schema`, `EntityDef` and `FieldDef`, which describe tables at run time. They come from `authr_core`, and also know IDs, lengths, references and indexes over several fields.
+- `Overrides`, with which an application renames and hides what a plugin declares.
+- Reserved names, which later fields of an entity cannot have.
+- Data steps: SQL that moves existing data once.
+- The `migrate` feature:
+  - `Migrations` writes files for SQLx and Diesel, with a file to undo each change.
+  - `compare` finds the changes between a `Snapshot` and a schema, without a database.
+  - `check` compares a database with the schema when the application starts.
+  - `create_tables` creates everything in a new database.

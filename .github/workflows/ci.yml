@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Finds advisories that were published since the last change.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: unischema
+
+jobs:
+  lint:
+    name: Format, Clippy and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: unischema
+      - uses: ./unischema/.github/actions/setup
+        with:
+          cache-key: lint
+      # Not `--all`, which includes the sibling repositories.
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+        if: always()
+      - run: cargo doc --no-deps --all-features
+        if: always()
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: unischema
+      - uses: ./unischema/.github/actions/setup
+        with:
+          cache-key: test
+      - run: docker compose up --detach --wait
+      # Every database and driver at once. The tests fail in CI if a server is
+      # missing.
+      - run: cargo test --all-features
+        env:
+          POSTGRES_URL: postgres://postgres:1234@127.0.0.1:15432/unischema_test
+          MYSQL_URL: mysql://root:1234@127.0.0.1:13306/unischema_test
+
+  features:
+    name: Feature combinations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: unischema
+      - uses: ./unischema/.github/actions/setup
+        with:
+          cache-key: features
+          tools: cargo-hack
+      - run: cargo hack check --each-feature
+
+  msrv:
+    name: Minimum Rust version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: unischema
+      - uses: ./unischema/.github/actions/setup
+        with:
+          cache-key: msrv
+          toolchain: "1.100.0"
+      # The `rust-version` in Cargo.toml.
+      - run: cargo check --all-features
+
+  dependencies:
+    name: Advisories and licenses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: unischema
+      - uses: ./unischema/.github/actions/setup
+        with:
+          cache-key: deny
+          tools: cargo-deny
+      - run: cargo deny --all-features check
