@@ -11,7 +11,14 @@ repository = "https://github.com/joatloa/unischema"
 documentation = "https://docs.rs/unischema"
 keywords = ["database", "schema", "migration", "sql"]
 categories = ["database"]
-exclude = ["/tests/**"]
+exclude = [
+    "/tests/**",
+    "/docs",
+    "/docweave.yaml",
+    "/extensions",
+    "/package.json",
+    "/package-lock.json",
+]
 
 [workspace]
 members = ["derive"]

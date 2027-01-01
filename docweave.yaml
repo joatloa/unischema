@@ -1,0 +1,9 @@
+name: Unischema
+description: Describe database tables in Rust, while the program runs, and get migrations, rows and request checks from it.
+url: https://joatloa.github.io/unischema
+repository: https://github.com/joatloa/unischema
+edit: https://github.com/joatloa/unischema/edit/main
+links:
+  - { label: Changelog, href: https://github.com/joatloa/unischema/blob/main/CHANGELOG.md }
+plugins:
+  - ./extensions/diagram/index.js

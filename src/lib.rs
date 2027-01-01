@@ -86,7 +86,35 @@ mod values;
 
 pub use schema::*;
 
-/// Compiles the README examples as part of `cargo test`.
+/// Compiles the examples of the README and the documentation as part of `cargo test`.
 #[cfg(all(doctest, feature = "http", feature = "migrate", feature = "rows"))]
-#[doc = include_str!("../README.md")]
-struct ReadmeDoctests;
+#[allow(rustdoc::invalid_codeblock_attributes)] // Docweave shows `title="..."`.
+mod doctests {
+    macro_rules! pages {
+        ($($name:ident $path:literal)+) => {$(
+            #[doc = include_str!($path)]
+            struct $name;
+        )+};
+    }
+
+    pages! {
+        Readme "../README.md"
+        QuickStart "../docs/getting-started/quick-start.md"
+        CheckAtStartup "../docs/migrations/check-at-startup.md"
+        MoveData "../docs/migrations/move-data.md"
+        WriteFiles "../docs/migrations/write-files.md"
+        Errors "../docs/requests/errors.md"
+        Openapi "../docs/requests/openapi.md"
+        ReadABody "../docs/requests/read-a-body.md"
+        Responses "../docs/requests/responses.md"
+        Encryption "../docs/rows/encryption.md"
+        OwnTypes "../docs/rows/own-types.md"
+        Queries "../docs/rows/queries.md"
+        Transactions "../docs/rows/transactions.md"
+        Updates "../docs/rows/updates.md"
+        ByHand "../docs/tables/by-hand.md"
+        Modules "../docs/tables/modules.md"
+        Structs "../docs/tables/structs.md"
+        Values "../docs/tables/values.md"
+    }
+}
