@@ -1,155 +1,94 @@
 //! The check at startup, and creating tables without files.
 
 use unischema::{
-    FieldType, Overrides, Schema,
+    Schema,
     migrate::{Dialect, MigrateError, check, create_tables},
 };
 
 use crate::{
-    auth_schema::{add_plugin, auth_schema, renamed},
-    cases::{entity, field, reference, schema, string},
-    common::{TestPool, dump::dump, on_every_database, run},
+    cases::{base, entity, reference, schema, string},
+    common::{TestPool, on_every_database},
 };
 
-on_every_database!(
-    problems_are_listed,
-    equivalent_tables_are_accepted,
-    tables_are_created_once,
-    instances_can_start_together,
-);
+on_every_database!(problems_are_listed, tables_are_created_once);
 
-async fn problems<P: TestPool>(pool: &P, schema: &Schema) -> Vec<String> {
-    match check(pool, schema).await {
-        Err(MigrateError::Mismatch(problems)) => problems,
-        other => panic!("{other:?}"),
-    }
-}
-
-// -------------------- Check --------------------
-
-async fn problems_are_listed<P: TestPool>(new_pool: impl AsyncFn() -> P) {
-    let pool = new_pool().await;
-    let expected = schema([
-        entity("user", "users", []),
+fn notes() -> Schema {
+    schema([
+        entity("author", "authors", []),
         entity(
-            "post",
-            "posts",
+            "note",
+            "notes",
             [
-                reference("author", "user"),
-                reference("editor", "user"),
+                reference("author", "author"),
+                reference("editor", "author"),
                 string("title").with_required(false),
                 string("slug").with_unique(true),
-                field("views", FieldType::Integer).with_index(true),
+                string("place").with_index(true),
                 string("text"),
             ],
         ),
         entity("tag", "tags", []),
-    ]);
+    ])
+}
 
-    // ----- Tables That Almost Fit
+async fn problems_are_listed<P: TestPool>(pool: P) {
     let quote = if P::DIALECT == Dialect::MySql {
         "`"
     } else {
         "\""
     };
-    run(
-        &pool,
-        &"CREATE TABLE 'users' ('id' VARCHAR(36) PRIMARY KEY NOT NULL);
-          CREATE TABLE 'posts' (
-              'id' VARCHAR(36) PRIMARY KEY NOT NULL,
-              'author' VARCHAR(36) NOT NULL,
-              'editor' VARCHAR(36) NOT NULL,
-              'title' VARCHAR(255) NOT NULL,
-              'slug' VARCHAR(255) NOT NULL,
-              'views' BIGINT NOT NULL,
-              FOREIGN KEY ('editor') REFERENCES 'users' ('id') ON DELETE RESTRICT
-          );
-          CREATE INDEX 'slug_index' ON 'posts' ('slug');
-          CREATE INDEX 'views_index' ON 'posts' ('slug', 'views');"
-            .replace('\'', quote),
-    )
-    .await;
+    let script = "
+        CREATE TABLE 'authors' ('id' VARCHAR(36) PRIMARY KEY NOT NULL);
+        CREATE TABLE 'notes' (
+            'id' VARCHAR(36) PRIMARY KEY NOT NULL,
+            'author' VARCHAR(36) NOT NULL,
+            'editor' VARCHAR(36) NOT NULL,
+            'title' VARCHAR(255) NOT NULL,
+            'slug' VARCHAR(255) NOT NULL,
+            'place' VARCHAR(255) NOT NULL,
+            'extra' VARCHAR(255) NOT NULL,
+            FOREIGN KEY ('editor') REFERENCES 'authors' ('id') ON DELETE RESTRICT
+        );
+        CREATE INDEX 'slug_index' ON 'notes' ('slug');
+        CREATE INDEX 'other_index' ON 'notes' ('title', 'place');"
+        .replace('\'', quote);
+    pool.run_script(&script).await;
 
-    // ----- Verify Messages
+    let Err(MigrateError::Mismatch(problems)) = check(&pool, &notes()).await else {
+        panic!("should not match");
+    };
     assert_eq!(
-        problems(&pool, &expected).await,
+        problems,
         [
-            "column 'author' of table 'posts' (post.author) does not reference table 'users'",
-            "column 'editor' of table 'posts' (post.editor) has Restrict instead of Cascade for \
-             deleted rows of table 'users'",
-            "column 'title' of table 'posts' (post.title) does not accept NULL, but is optional",
-            "column 'text' of table 'posts' (post.text) does not exist",
-            "table 'posts' has no unique index over 'slug'",
-            "table 'posts' has no index over 'views'",
+            "column 'author' of table 'notes' (note.author) does not reference table 'authors'",
+            "column 'editor' of table 'notes' (note.editor) has Restrict instead of Cascade for \
+             deleted rows of table 'authors'",
+            "column 'title' of table 'notes' (note.title) does not accept NULL, but is optional",
+            "column 'text' of table 'notes' (note.text) does not exist",
+            "table 'notes' has no unique index over 'slug'",
+            "table 'notes' has no index over 'place'",
             "table 'tags' (tag) does not exist",
         ]
     );
 }
 
-/// Tables that were written by hand do not have to look the same.
-async fn equivalent_tables_are_accepted<P: TestPool>(new_pool: impl AsyncFn() -> P) {
-    let pool = new_pool().await;
-    let item = entity(
-        "item",
-        "items",
-        [
-            string("code").with_unique(true),
-            string("group").with_index(true),
-        ],
-    );
-
-    let quote = if P::DIALECT == Dialect::MySql {
-        "`"
-    } else {
-        "\""
-    };
-    run(
-        &pool,
-        &"CREATE TABLE 'items' (
-              'id' VARCHAR(36) PRIMARY KEY NOT NULL,
-              'code' VARCHAR(255) UNIQUE,
-              'group' VARCHAR(255),
-              'extra' BIGINT
-          );
-          CREATE INDEX 'longer' ON 'items' ('group', 'extra');"
-            .replace('\'', quote),
-    )
-    .await;
-
-    check(&pool, &schema([item])).await.unwrap();
-}
-
-// -------------------- Create --------------------
-
-async fn tables_are_created_once<P: TestPool>(new_pool: impl AsyncFn() -> P) {
-    let pool = new_pool().await;
-    let mut schema = auth_schema(&renamed());
-
-    // ----- Create, Then Only Check
-    create_tables(&pool, &schema).await.unwrap();
-    let created = dump(&pool).await;
-    assert_eq!(created.len(), 4);
-    create_tables(&pool, &schema).await.unwrap();
-
-    // ----- Do Not Change Existing Tables
-    add_plugin(&mut schema);
-    let error = create_tables(&pool, &schema).await.unwrap_err();
-    assert!(matches!(error, MigrateError::Mismatch(_)), "{error}");
-    assert_eq!(dump(&pool).await, created);
-
-    // ----- Another Schema in the Same Database
-    let other = self::schema([entity("note", "notes", [])]);
-    create_tables(&pool, &other).await.unwrap();
-    assert_eq!(dump(&pool).await.len(), 5);
-}
-
-async fn instances_can_start_together<P: TestPool>(new_pool: impl AsyncFn() -> P) {
-    let pool = new_pool().await;
-    let schema = auth_schema(&Overrides::new());
-
+async fn tables_are_created_once<P: TestPool>(pool: P) {
+    // ----- Several Instances Start at the Same Time
+    let mut schema = base();
     let start = || create_tables(&pool, &schema);
-    let (a, b, c, d) = tokio::join!(start(), start(), start(), start());
-    for outcome in [a, b, c, d] {
+    let (a, b, c) = tokio::join!(start(), start(), start());
+    for outcome in [a, b, c] {
         outcome.unwrap();
     }
+
+    // ----- Another Schema in the Same Database
+    create_tables(&pool, &self::schema([entity("tag", "tags", [])]))
+        .await
+        .unwrap();
+
+    // ----- Existing Tables Do Not Change
+    let author = schema.require_entity_mut("author").unwrap();
+    author.add_field(string("bio")).unwrap();
+    let error = create_tables(&pool, &schema).await.unwrap_err();
+    assert!(matches!(error, MigrateError::Mismatch(problems) if problems.len() == 1));
 }

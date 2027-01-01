@@ -2,9 +2,9 @@
 
 **Database tables described in Rust, while the program runs.**
 
-Unischema keeps one description of your tables, to which every part of a program can add. From it, Unischema writes migration files for SQLite, PostgreSQL and MySQL, and checks the database when the application starts. It also reads and documents the fields that others added, in requests and responses.
+Unischema keeps one description of your tables, to which every part of a program can add. From it, Unischema writes migration files for SQLite, PostgreSQL and MySQL, and checks the database when the application starts. It also reads and writes rows as structs, and handles the fields that others added in requests and responses.
 
-The distinction to an ORM is deliberate: **Unischema owns the description of the tables; you own the queries.** It has no relations, no lazy loading and no query language.
+The distinction to an ORM is deliberate: **Unischema owns the description of the tables; you own the queries.** It has no relations, no lazy loading and no query language beyond simple filters.
 
 ## Contents
 
@@ -24,6 +24,12 @@ The distinction to an ORM is deliberate: **Unischema owns the description of the
   - [Changes by hand](#changes-by-hand)
   - [Moving data](#moving-data)
   - [Checking at startup](#checking-at-startup)
+- [Rows](#rows)
+  - [The struct](#the-struct)
+  - [Queries](#queries)
+  - [Values of your own](#values-of-your-own)
+  - [Encryption](#encryption)
+  - [Errors and transactions](#errors-and-transactions)
 - [Requests](#requests)
   - [Reading a body](#reading-a-body)
   - [Reporting errors](#reporting-errors)
@@ -45,7 +51,7 @@ If all your tables are known, handwritten migrations with SQLx or Diesel are sim
 
 ## Status
 
-Unischema is in development, driven by the needs of the Authr library, and not published yet. [PLAN.md](PLAN.md) lists what is done. Reading and writing rows is still missing.
+Unischema is in development, driven by the needs of the Authr library, and not published yet. Authr uses all of it. **Any release can contain breaking changes** until 1.0. [PLAN.md](PLAN.md) has the history and the decisions.
 
 The minimum supported Rust version is 1.100.
 
@@ -55,7 +61,7 @@ Unischema expects the repositories of [Uniquery](https://github.com/joatloa/uniq
 
 ```toml
 [dependencies]
-unischema = { path = "../unischema", features = ["migrate", "http"] }
+unischema = { path = "../unischema", features = ["migrate", "rows", "http"] }
 
 [patch.crates-io]
 uniquery = { path = "../uniquery" }
@@ -65,41 +71,58 @@ uniquery = { path = "../uniquery" }
 |---|---|
 | none (default) | Describing tables, and checking values |
 | `migrate` | Migration files, the check at startup and `create_tables` |
+| `rows` | `#[derive(Entity)]`, and reading and writing rows |
 | `http` | Additional fields in requests, responses and the OpenAPI document, with Uniroute |
 
-A library that only adds to a schema needs neither.
+A library that only adds to a schema needs none of them.
 
 ## Quick start
 
-This describes a table, and creates it in a new database:
+A struct describes a table and holds its rows:
 
 ```rust
+use chrono::{DateTime, Utc};
 use sqlx::sqlite::SqlitePoolOptions;
-use unischema::{EntityDef, FieldDef, FieldType, Schema, SchemaError, migrate};
+use unischema::{Schema, migrate::create_tables, rows::{Entity, Table}};
+use uuid::Uuid;
 
-fn schema() -> Result<Schema, SchemaError> {
-    let note = EntityDef::new("note", "notes")
-        .with_field(FieldDef::new("id", "id", FieldType::Id))?
-        .with_field(FieldDef::new("title", "title", FieldType::String).with_max_length(100))?
-        .with_field(FieldDef::new("text", "text", FieldType::String).with_required(false))?;
+#[derive(Entity)]
+#[entity(table = "notes")]
+struct Note {
+    #[field(id)]
+    id: Uuid,
 
-    let mut schema = Schema::new();
-    schema.register_entity(note)?;
-    Ok(schema)
+    #[field(max_length = 100)]
+    title: String,
+
+    done: bool,
+
+    #[field(created_at)]
+    created_at: DateTime<Utc>,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let pool = SqlitePoolOptions::new()
+    let mut pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
         .await?;
 
-    migrate::create_tables(&pool, &schema()?).await?;
+    let mut schema = Schema::new();
+    schema.register::<Note>()?;
+    create_tables(&pool, &schema).await?;
 
-    sqlx::query("INSERT INTO notes (id, title) VALUES ('1', 'Hello')")
-        .execute(&pool)
-        .await?;
+    let notes = Table::<Note>::new(&schema)?;
+    let mut note = Note {
+        id: Uuid::new_v4(),
+        title: "Hello".to_owned(),
+        done: false,
+        created_at: DateTime::default(), // Set by `insert`.
+    };
+    notes.insert(&mut pool, &mut note).await?;
+
+    let open = notes.find(&mut pool, Note::DONE.eq(false)).await?;
+    assert_eq!(open[0].title, "Hello");
 
     Ok(())
 }
@@ -109,7 +132,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The pool can be any that Unidatabase supports: SQLx or Diesel Async, with SQLite, PostgreSQL or MySQL. Enable the matching feature of Unidatabase, here `sqlx-sqlite`.
 
+[`examples/notes`](examples/notes) is a small application with everything: a table, a second module that adds a field to it, generated files and an endpoint. Run it with `cargo run --example notes --all-features`.
+
 ## Describing tables
+
+[Structs](#rows) describe most tables. This section shows the description itself, which also works without a struct.
 
 An entity is a table, and a field is a column. Both have two names:
 
@@ -320,6 +347,146 @@ async fn start(pool: &PgPool, schema: &Schema) -> Result<(), MigrateError> {
 
 `check` only reads. It lists every table, column, index and reference that is missing, and columns that are `NOT NULL` although the field is optional. It does not compare types, and ignores what the database has in addition.
 
+## Rows
+
+`#[derive(Entity)]` describes a table by a struct, and `Table` runs its queries.
+
+### The struct
+
+Every field is a required column with its own name, or an optional one if its type is an `Option`. `#[entity(...)]` on the struct accepts `name`, `table`, and `index(a, b)` and `unique(a, b)` over several fields. `#[field(...)]` accepts:
+
+| Attribute | Effect |
+|---|---|
+| `id` | The primary key, which one field has to be |
+| `column = "..."` | Another column name |
+| `references = "user"` | The ID of another entity, with `on_delete = "cascade"`, `"set_null"` or `"restrict"` (default) |
+| `unique`, `index` | An index over the field |
+| `max_length = 100` | The length of a string |
+| `encrypted` | A string that goes through a [cipher](#encryption) |
+| `created_at`, `updated_at` | A `DateTime<Utc>` that is set on its own |
+| `additional` | The values of the fields that others added, as `AdditionalFields` |
+| `skip` | Not stored, and `Default` when a row is read |
+
+`schema.register::<Note>()` adds the description to a schema. To let an application rename things, use `schema.register_entity(overrides.apply_entity(Note::describe()?)?)`.
+
+### Queries
+
+Create a `Table` once, when the application starts. Its methods run on a pool, `&mut &pool`, a connection or a transaction:
+
+| Method | Does |
+|---|---|
+| `find`, `find_one` | Reads the rows that match a filter |
+| `lock` | Like `find`, and locks the rows until the transaction ends |
+| `insert` | Adds a row, and sets its timestamps and defaults |
+| `update(id).set(..).execute(..)` | Changes single fields. `only_if` adds a condition |
+| `update_where(filter)` | The same for every row that matches |
+| `save` | Writes the whole row. Lock it first |
+| `save_changes` | Writes and checks only what differs from the row as it was read |
+| `delete` | Deletes the rows that match a filter |
+| `select`, `fetch` | Starts a Uniquery `Select` with the right names, and reads its rows |
+| `columns`, `split` | Read several joined tables at once |
+
+Each field has a constant, such as `Note::TITLE`, for filters and updates. A value of another type does not compile:
+
+```rust
+use unischema::rows::{Entity, RowError, Table};
+use uniquery::col;
+
+#[derive(Entity)]
+struct Note {
+    #[field(id)]
+    id: String,
+    title: String,
+    stars: i64,
+}
+
+async fn example(notes: &Table<Note>, pool: &sqlx::PgPool) -> Result<(), RowError> {
+    let mut db = pool;
+
+    // ----- Filters
+    let good = Note::STARS.gte(4).or(Note::TITLE.eq("Favorite"));
+    let _good = notes.find(&mut db, good).await?;
+
+    // ----- Updates, Which Return Whether There Was Such a Row
+    let _is_updated = notes
+        .update("1")
+        .set(Note::STARS, 5)
+        .only_if(Note::STARS.lt(5))
+        .execute(&mut db)
+        .await?;
+
+    // ----- Everything Else
+    let query = notes
+        .select()
+        .order_by(col(notes.column(Note::STARS)).desc())
+        .limit(10);
+    let _best = notes.fetch(&mut db, query).await?;
+
+    Ok(())
+}
+```
+
+Filters treat `NULL` like any other value: `eq(None)` finds it, and `ne(1)` includes it.
+
+### Values of your own
+
+Fields can be `bool`, `i32`, `i64`, `u32`, `f64`, `String`, `Vec<u8>`, `Uuid`, `DateTime<Utc>`, `serde_json::Value`, or an `Option` of these. Implement `Stored` for a type that is stored as one of them:
+
+```rust
+use unischema::rows::Stored;
+
+#[derive(Clone)]
+struct Email(String);
+
+impl Stored for Email {
+    type As = String;
+}
+
+impl From<Email> for String {
+    fn from(email: Email) -> Self {
+        email.0
+    }
+}
+
+impl TryFrom<String> for Email {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text.contains('@') { Ok(Self(text)) } else { Err("not an email address") }
+    }
+}
+```
+
+### Encryption
+
+Fields with `encrypted` go through your implementation of `Cipher`. It gets the entity, the field and the ID of the row, so that it can reject a value that was moved. An entity with such fields needs `Table::with_cipher`: `Table::new` does not compile. Encrypted fields cannot be used in filters.
+
+### Errors and transactions
+
+`RowError::Conflict` names the field whose value is taken, and `RowError::Field` is an additional field that was rejected. `transaction` starts a transaction that every error rolls back. The error can be a `RowError`, or a type of your own that it converts into:
+
+```rust
+use unischema::rows::{Entity, RowError, Table, transaction};
+
+#[derive(Entity)]
+struct Counter {
+    #[field(id)]
+    id: String,
+    value: i64,
+}
+
+async fn increment(counters: Table<Counter>, mut pool: sqlx::PgPool) -> Result<(), RowError> {
+    transaction(&mut pool, async move |tx| {
+        for mut counter in counters.lock(tx, Counter::ID.eq("visits")).await? {
+            counter.value += 1;
+            counters.save(tx, &mut counter).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+```
+
 ## Requests
 
 A handler knows the keys of its own request body, but not the fields that the application and plugins added to an entity. These **additional fields** are those that were added after the entity was registered:
@@ -349,7 +516,7 @@ fn schema() -> Result<Schema, SchemaError> {
 
 ### Reading a body
 
-`Input` is an extractor for [Uniroute](https://github.com/joatloa/uniroute). It gives the known keys to a struct, and checks the others against the entity:
+`Input` is an extractor for [Uniroute](https://github.com/joatloa/uniroute). It gives the known keys to a struct, and checks the others against the entity. `#[derive(Entity)]` names the entity already; without it, implement `EntityName`:
 
 ```rust
 use serde::Deserialize;
@@ -441,10 +608,12 @@ It refers to a component that depends on the schema. `openapi_components(entity)
 
 ## Limits
 
+- Relations, joins and aggregates are written with Uniquery, starting from `Table::select`.
 - MySQL 8.0.19 or newer is required, for renaming columns and dropping constraints. MariaDB is not tested.
 - MySQL commits every statement on its own. If a file fails halfway, continue it by hand.
 - Undoing a migration restores tables and columns, but not their data. Columns accept `NULL` afterwards.
 - If two branches change the snapshot, take one side, delete the files that your branch generated, and run the test again.
+- After a table or column was renamed, `RowError::Conflict` does not name the field any more, because the index keeps its old name.
 - Composite primary keys, checks, views and database defaults are not supported. Write them by hand, next to the generated files.
 
 ## Development

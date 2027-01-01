@@ -2,7 +2,7 @@
 
 use unidatabase::Dialect;
 
-use crate::schema::{MAX_NAME_BYTES, same_name};
+use crate::schema::{same_name, shorten};
 
 /// Quotes an identifier. The schema does not accept names with quotes.
 pub(super) fn quote(identifier: &str, dialect: Dialect) -> String {
@@ -10,22 +10,6 @@ pub(super) fn quote(identifier: &str, dialect: Dialect) -> String {
         Dialect::MySql => format!("`{identifier}`"),
         _ => format!("\"{identifier}\""),
     }
-}
-
-/// Shortens a derived name that is too long, keeping it unique with a hash.
-/// PostgreSQL would cut it off instead, and MySQL would reject it.
-pub(super) fn shorten(name: String) -> String {
-    if name.len() <= MAX_NAME_BYTES {
-        return name;
-    }
-
-    // FNV-1a: stable across releases, unlike the hasher of the standard library.
-    let hash = name.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
-    });
-    let end = name.floor_char_boundary(MAX_NAME_BYTES - 9);
-
-    format!("{}_{hash:08x}", &name[..end])
 }
 
 /// Shortens `name`, and numbers it if it is one of `taken`.

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use unidatabase::Dialect;
 
 use super::{MigrateError, names};
-use crate::{EntityDef, FieldDef, FieldType, IndexDef, OnDelete};
+use crate::{EntityDef, FieldDef, FieldType, IndexDef, OnDelete, schema::index_name};
 
 /// The format that this version of the crate reads and writes.
 const VERSION: u32 = 1;
@@ -221,7 +221,7 @@ impl Snapshot {
             .iter()
             .map(|field| table.fields[field].column.as_str())
             .collect();
-        let name = self.free_name(format!("idx_{}_{}", table.table, columns.join("_")));
+        let name = self.free_name(index_name(&table.table, &columns));
 
         let index = IndexSnapshot {
             fields: index.fields,

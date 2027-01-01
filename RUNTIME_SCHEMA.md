@@ -178,18 +178,18 @@ For tests, examples and the quick start, `.create_tables()` creates everything d
 ## Rows
 
 ```rust
-let entity = store.schema().entity::<TwoFactor>()?;
+let table = Table::<TwoFactor>::with_cipher(store.schema(), cipher)?;
 
-let found = entity.find(&mut store.pool(), TwoFactor::USER_ID.eq(user_id)).await?;
+let found = table.find(&mut store.pool(), TwoFactor::USER_ID.eq(user_id)).await?;
 
-entity.insert(&mut tx, &mut two_factor).await?;
-entity.update(two_factor.id).set(TwoFactor::VERIFIED, true).execute(&mut tx).await?;
+table.insert(&mut tx, &mut two_factor).await?;
+table.update(two_factor.id).set(TwoFactor::VERIFIED, true).execute(&mut tx).await?;
 ```
 
 - Works on a pool and in a transaction.
 - `insert` and `update` set timestamps, check and store the additional fields, encrypt, and name the field in a conflict.
 - `set` only accepts a value of the type of the field.
-- `entity.select()` returns Uniquery's `Select` with the right names, for locks, joins and everything else.
+- `table.select()` returns Uniquery's `Select` with the right names, for locks, joins and everything else.
 
 ## Requests
 
@@ -270,7 +270,7 @@ registrar
     .schema()
     .overrides(&self.overrides)
     .field("user", Field::string("displayName").optional().input())?
-    .entity::<NameHistory>()?;
+    .register::<NameHistory>()?;
 ```
 
 **An application**

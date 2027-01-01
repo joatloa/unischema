@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "database": "sqlite",
+  "entities": {
+    "note": {
+      "table": "notes",
+      "fields": {
+        "color": {
+          "column": "color",
+          "type": "string",
+          "length": 10,
+          "nullable": false
+        },
+        "created_at": {
+          "column": "created_at",
+          "type": "dateTime",
+          "nullable": false
+        },
+        "id": {
+          "column": "id",
+          "type": "id",
+          "nullable": false
+        },
+        "title": {
+          "column": "title",
+          "type": "string",
+          "length": 100,
+          "nullable": false
+        }
+      },
+      "indexes": {
+        "idx_notes_created_at": {
+          "fields": [
+            "created_at"
+          ],
+          "unique": false
+        }
+      }
+    }
+  }
+}

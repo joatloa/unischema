@@ -62,8 +62,8 @@ impl Usage for Response {
 /// ```
 /// use serde::Serialize;
 /// use unischema::{
-///     EntityName,
-///     http::{AdditionalFields, AdditionalFieldsOf, Response},
+///     AdditionalFields, EntityName,
+///     http::{AdditionalFieldsOf, Response},
 /// };
 /// use utoipa::ToSchema;
 ///

@@ -1,11 +1,6 @@
 //! Checks additional fields on their way in, and filters them on their way out.
 
-use serde_json::{Map, Value};
-
-use crate::{EntityDef, FieldError, FieldErrorKind};
-
-/// The values of additional fields, by logical name.
-pub type AdditionalFields = Map<String, Value>;
+use crate::{AdditionalFields, EntityDef, FieldError, FieldErrorKind};
 
 // -------------------- Kinds --------------------
 

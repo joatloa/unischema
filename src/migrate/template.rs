@@ -2,11 +2,8 @@
 
 use unidatabase::Dialect;
 
-use super::{
-    MigrateError,
-    names::{quote, shorten},
-};
-use crate::Schema;
+use super::{MigrateError, names::quote};
+use crate::{Schema, schema::shorten};
 
 // -------------------- Rendering --------------------
 

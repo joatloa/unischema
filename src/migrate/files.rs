@@ -16,9 +16,9 @@ use crate::Schema;
 /// How the tool that runs the files wants them to be named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
-    /// `20270105120000_authr.up.sql` and `20270105120000_authr.down.sql`
+    /// `20270105120000_app.up.sql` and `20270105120000_app.down.sql`
     Sqlx,
-    /// `2027-01-05-120000-0000_authr/up.sql` and `down.sql`
+    /// `2027-01-05-120000-0000_app/up.sql` and `down.sql`
     Diesel,
 }
 

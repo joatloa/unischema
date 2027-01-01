@@ -13,11 +13,14 @@ pub use field::{FieldDef, FieldType, OnDelete, Reference};
 pub use overrides::Overrides;
 pub use owner::Owner;
 
-#[cfg(not(feature = "migrate"))]
-use name::same_name;
+pub(crate) use name::same_name;
 use name::validate_name;
-#[cfg(feature = "migrate")]
-pub(crate) use name::{MAX_NAME_BYTES, same_name};
+#[cfg(any(feature = "migrate", feature = "rows"))]
+pub(crate) use name::{index_name, shorten};
+
+/// The values of additional fields, by logical name.
+#[cfg(any(feature = "http", feature = "rows"))]
+pub type AdditionalFields = serde_json::Map<String, serde_json::Value>;
 
 // -------------------- Data Step --------------------
 
@@ -128,6 +131,21 @@ impl Schema {
         entity.complete();
         self.entities.push(entity);
         Ok(())
+    }
+
+    /// Registers the entity that a struct describes. Its fields are those of the
+    /// struct, and fields that are added afterwards are
+    /// [additional](EntityDef::additional_fields).
+    ///
+    /// To apply [`Overrides`], pass [`Entity::describe`](crate::rows::Entity::describe)
+    /// through them and to [`register_entity`](Self::register_entity).
+    ///
+    /// # Errors
+    ///
+    /// As [`register_entity`](Self::register_entity).
+    #[cfg(feature = "rows")]
+    pub fn register<E: crate::rows::Entity>(&mut self) -> Result<(), SchemaError> {
+        self.register_entity(E::describe()?)
     }
 
     /// Registers multiple entities atomically.

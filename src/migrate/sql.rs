@@ -1,21 +1,19 @@
 //! Writes changes as SQL.
 
-use chrono::{DateTime, Timelike, Utc};
-use serde_json::Value;
 use unidatabase::Dialect;
 use uniquery::{
     AlterTable, Column as ColumnDefinition, Constraint, CreateIndex, CreateTable, DropIndex,
     DropTable, Reference, Update,
     compiler::{CompileError, CompiledQuery, DialectKind},
     lit,
-    node::{ColumnDataType, OnModifyForeignAction, SqlValue},
+    node::{ColumnDataType, OnModifyForeignAction},
 };
 
 use super::{
     MigrateError,
     change::{Change, Column, Existing, ForeignKey, Index, Kind, Table, TableIndex},
 };
-use crate::{FieldType, OnDelete};
+use crate::{FieldType, OnDelete, values::to_sql};
 
 // -------------------- Script --------------------
 
@@ -218,7 +216,7 @@ impl Writer {
 
         // ----- Existing Rows
         if let Existing::Filled(value) = existing {
-            let value = literal(value, column.field_type).ok_or_else(|| {
+            let value = to_sql(value, column.field_type).ok_or_else(|| {
                 MigrateError::Sql(format!("'{}' has no usable default", column.path))
             })?;
             let query = Update::table(table).set(column.name.as_str(), lit(value));
@@ -327,33 +325,6 @@ fn text(query: Result<CompiledQuery, CompileError>) -> Result<String, MigrateErr
     }
 
     Ok(query.sql)
-}
-
-/// Converts a default into the value that a row would have.
-///
-/// Returns `None` if the value does not have the type of the field.
-fn literal(value: &Value, field_type: FieldType) -> Option<SqlValue> {
-    Some(match field_type {
-        FieldType::Id | FieldType::String => SqlValue::Text(value.as_str()?.to_owned()),
-        FieldType::Integer => SqlValue::Int(value.as_i64()?),
-        FieldType::Float => SqlValue::Float(value.as_f64()?),
-        FieldType::Boolean => SqlValue::Bool(value.as_bool()?),
-        FieldType::DateTime => {
-            // The databases keep microseconds, in UTC.
-            let time = DateTime::parse_from_rfc3339(value.as_str()?).ok()?;
-            let time = time.with_timezone(&Utc).naive_utc();
-            let microseconds = time.nanosecond() / 1_000 * 1_000;
-            SqlValue::Timestamp(time.with_nanosecond(microseconds)?)
-        }
-        FieldType::Json => SqlValue::Json(value.clone()),
-        FieldType::Bytes => SqlValue::Bytes(
-            value
-                .as_array()?
-                .iter()
-                .map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
-                .collect::<Option<_>>()?,
-        ),
-    })
 }
 
 /// Puts every column and constraint of a `CREATE TABLE` on its own line, so that

@@ -50,6 +50,10 @@
   databases."
 )]
 #![cfg_attr(
+    feature = "rows",
+    doc = "- [`rows`] describes tables by structs, and reads and writes their rows."
+)]
+#![cfg_attr(
     feature = "http",
     doc = "- [`http`] reads and documents fields that a handler does not know."
 )]
@@ -64,6 +68,8 @@
 //!
 //! - `migrate` adds the module of the same name, and needs Uniquery and
 //!   Unidatabase.
+//! - `rows` adds the module of the same name with `#[derive(Entity)]`, and needs
+//!   Uniquery and Unidatabase.
 //! - `http` adds the module of the same name, and needs Uniroute and Utoipa.
 //!
 //! None is enabled by default.
@@ -72,11 +78,15 @@
 pub mod http;
 #[cfg(feature = "migrate")]
 pub mod migrate;
+#[cfg(feature = "rows")]
+pub mod rows;
 mod schema;
+#[cfg(any(feature = "migrate", feature = "rows"))]
+mod values;
 
 pub use schema::*;
 
 /// Compiles the README examples as part of `cargo test`.
-#[cfg(all(doctest, feature = "http", feature = "migrate"))]
+#[cfg(all(doctest, feature = "http", feature = "migrate", feature = "rows"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;

@@ -73,6 +73,6 @@ mod input;
 mod keys;
 mod openapi;
 
-pub use fields::{AdditionalFields, Create, InputKind, Update, client_input, returned_fields};
+pub use fields::{Create, InputKind, Update, client_input, returned_fields};
 pub use input::Input;
 pub use openapi::{AdditionalFieldsOf, Response, Usage, openapi_components};

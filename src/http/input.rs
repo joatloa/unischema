@@ -19,10 +19,10 @@ use uniroute::{
 };
 
 use super::{
-    fields::{AdditionalFields, InputKind, client_input},
+    fields::{InputKind, client_input},
     keys::known_keys,
 };
-use crate::{EntityDef, EntityName, Schema, SchemaError};
+use crate::{AdditionalFields, EntityDef, EntityName, Schema, SchemaError};
 
 // -------------------- Input --------------------
 

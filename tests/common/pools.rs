@@ -10,7 +10,7 @@ use diesel_async::{
     pooled_connection::{AsyncDieselConnectionManager, ManagerConfig, deadpool::Pool},
 };
 use diesel_migrations::{FileBasedMigrations, MigrationHarness};
-use sqlx::{MySqlPool, PgPool, SqlitePool, mysql::MySqlPoolOptions, sqlite::SqlitePoolOptions};
+use sqlx::{MySqlPool, PgPool, SqlitePool, sqlite::SqlitePoolOptions};
 use unidatabase::adapter::diesel::{mysql, postgres, sqlite};
 use unischema::migrate::Migrations;
 
@@ -19,7 +19,7 @@ use super::TestPool;
 // -------------------- Names --------------------
 
 /// Reads a server URL. Returns `None` to skip the test locally; panics in CI.
-pub fn server_url(variable: &str) -> Option<String> {
+fn server_url(variable: &str) -> Option<String> {
     let url = std::env::var(variable).ok();
 
     if url.is_none() {
@@ -44,30 +44,26 @@ fn next_name() -> String {
 }
 
 /// Creates a schema, and returns a URL whose connections use it.
-async fn postgres_url(url: &str) -> String {
+pub async fn postgres_url() -> Option<String> {
+    let url = server_url("POSTGRES_URL")?;
     let name = next_name();
-    let admin = PgPool::connect(url).await.unwrap();
-    sqlx::raw_sql(&format!("CREATE SCHEMA {name}"))
-        .execute(&admin)
-        .await
-        .unwrap();
-    admin.close().await;
+    let admin = PgPool::connect(&url).await.unwrap();
+    let sql = format!("CREATE SCHEMA {name}");
+    sqlx::raw_sql(&sql).execute(&admin).await.unwrap();
 
-    format!("{url}?options=-csearch_path%3D{name}")
+    Some(format!("{url}?options=-csearch_path%3D{name}"))
 }
 
 /// Creates a database, and returns its URL.
-async fn mysql_url(url: &str) -> String {
+pub async fn mysql_url() -> Option<String> {
+    let url = server_url("MYSQL_URL")?;
     let name = next_name();
-    let admin = MySqlPool::connect(url).await.unwrap();
-    sqlx::raw_sql(&format!("CREATE DATABASE {name}"))
-        .execute(&admin)
-        .await
-        .unwrap();
-    admin.close().await;
+    let admin = MySqlPool::connect(&url).await.unwrap();
+    let sql = format!("CREATE DATABASE {name}");
+    sqlx::raw_sql(&sql).execute(&admin).await.unwrap();
 
     let (server, _) = url.rsplit_once('/').unwrap();
-    format!("{server}/{name}")
+    Some(format!("{server}/{name}"))
 }
 
 // -------------------- SQLx --------------------
@@ -82,14 +78,11 @@ pub async fn sqlx_sqlite() -> SqlitePool {
 }
 
 pub async fn sqlx_postgres(url: &str) -> PgPool {
-    PgPool::connect(&postgres_url(url).await).await.unwrap()
+    PgPool::connect(url).await.unwrap()
 }
 
 pub async fn sqlx_mysql(url: &str) -> MySqlPool {
-    MySqlPoolOptions::new()
-        .connect(&mysql_url(url).await)
-        .await
-        .unwrap()
+    MySqlPool::connect(url).await.unwrap()
 }
 
 macro_rules! sqlx_pool {
@@ -144,7 +137,7 @@ macro_rules! new_diesel_pool {
     }};
 }
 
-pub async fn diesel_sqlite() -> sqlite::SqlitePool {
+pub fn diesel_sqlite() -> sqlite::SqlitePool {
     new_diesel_pool!(
         sqlite::SqliteConnection,
         ":memory:",
@@ -153,22 +146,12 @@ pub async fn diesel_sqlite() -> sqlite::SqlitePool {
     )
 }
 
-pub async fn diesel_postgres(url: &str) -> postgres::PgPool {
-    new_diesel_pool!(
-        postgres::PgConnection,
-        postgres_url(url).await,
-        5,
-        "SELECT 1"
-    )
+pub fn diesel_postgres(url: String) -> postgres::PgPool {
+    new_diesel_pool!(postgres::PgConnection, url, 5, "SELECT 1")
 }
 
-pub async fn diesel_mysql(url: &str) -> mysql::MySqlPool {
-    new_diesel_pool!(
-        mysql::MySqlConnection,
-        mysql_url(url).await,
-        5,
-        "SET time_zone = '+00:00'"
-    )
+pub fn diesel_mysql(url: String) -> mysql::MySqlPool {
+    new_diesel_pool!(mysql::MySqlConnection, url, 5, "SET time_zone = '+00:00'")
 }
 
 macro_rules! diesel_pool {

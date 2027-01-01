@@ -4,9 +4,9 @@ How `unischema` gets built, and how Authr moves onto it afterwards. [RUNTIME_SCH
 
 **The approach:** `unischema` is finished first, without touching Authr. Authr then moves onto it in one step.
 
-So that it still fits Authr in the end, the tests use Authr's own tables from the start: `user`, `session`, `account` and `verification`, with renamed columns, fields of the application, and a plugin that adds a field and a table. They are a copy, so Authr is only read.
+So that it still fits Authr in the end, milestones 1 to 5 were tested with copies of Authr's tables, endpoints and queries. After milestone 6, the tests only cover the library itself, with examples of their own. The earlier ones are in the Git history.
 
-Milestones 0 to 4 are done.
+All milestones are done.
 
 | Milestone | Result |
 | --- | --- |
@@ -61,6 +61,27 @@ Decided while building milestone 4:
 | Names of the OpenAPI components | `UserCreateFields`, `UserUpdateFields`, `UserFields` | They follow from the entity. In Authr, they replace `SignUpAdditionalFields` and the others |
 | Order of errors | Additional fields are checked before the handler runs | Authr checks the session, the email and the name first. To keep that, a handler takes `Result<Input<..>, UnirouteError>` |
 
+Decided while building milestones 5 and 6:
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Types that convert | The trait `Stored`, instead of an attribute on each field | `UserId` is used in many entities, and `Option<UserId>` works too |
+| Writing a whole row | `Table::save`, next to `update` | Most of Authr's updates lock a row, change the struct and write it back |
+| Additional times in JSON | With up to six decimals | Authr writes three, and loses the rest. **In milestone 7, clients see longer times in additional fields** |
+| Columns without a field in the struct | Added to `Entity::describe()` before it is registered | Such as a lock that no response should show |
+
+Decided while building milestone 7:
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Changing a row that was read | `Table::save_changes`, which writes and checks only what differs | `save` checks every additional field again. A user whose old value breaks a newer rule could not even change their name |
+| Errors of transactions | The function `transaction`, for any error that a `RowError` converts into | Authr's operations fail with errors of their own |
+| More of `Table` | `update_where`, `columns` and `split` for joins, `check_additional` | Passwords, signed-in requests and hooks need them |
+| Sessions | An internal struct, `SessionRow` | The database has the hash of the token and the lifetime in seconds. The public `Session` has neither |
+| Refresh lock of accounts | A column without a field in the struct, claimed with `only_if` | Nothing else needs it |
+| Names of columns to rename | The enums, such as `UserField`, stay | A typo does not compile |
+| Order of errors at sign-up | A wrong additional field is reported before a wrong email or name | `Input` checks the fields before the handler sees the body. A disabled sign-up and a missing session still come first |
+
 ## What I tested
 
 A throwaway program built the statements that milestone 2 needs with Uniquery, for all three databases, and ran those for SQLite:
@@ -88,7 +109,6 @@ unischema/
     rows/             the Entity trait, operations, values, Cipher, errors
     http/             Input, returned fields, OpenAPI
   tests/              per part, against SQLite, PostgreSQL and MySQL
-    auth_schema/      the copy of Authr's tables
   examples/notes      no authentication: notes with fields of a second module
 ```
 
@@ -175,19 +195,26 @@ Everything here is a pure function, without a database or files.
 
 ## 5. Rows
 
-- [ ] The trait `Entity`, and `#[derive(Entity)]` for it, with IDs, `encrypted`, `created_at`, `updated_at`, `additional`, and types that convert with `TryFrom`.
-- [ ] `find`, `insert`, `update`, `delete` and `select`, on pools and in transactions.
-- [ ] The trait `Cipher`. An entity with encrypted fields cannot be used without one.
-- [ ] Tests that compile and tests that must not: a value of the wrong type in `set`, two IDs, an unknown attribute.
-- [ ] Write the queries of Authr's `verifications.rs` and `accounts.rs` with it, as tests. They cover encryption, additional fields, locks and conditional updates.
+- [x] The trait `Entity`, and `#[derive(Entity)]` for it, with IDs, `encrypted`, `created_at`, `updated_at`, `additional`, and types that convert with `TryFrom`.
+- [x] `find`, `insert`, `update`, `delete` and `select`, on pools and in transactions.
+- [x] The trait `Cipher`. An entity with encrypted fields cannot be used without one.
+- [x] Tests that compile and tests that must not: a value of the wrong type in `set`, two IDs, an unknown attribute.
+- [x] Write the queries of Authr's `verifications.rs` and `accounts.rs` with it, as tests. They cover encryption, additional fields, locks and conditional updates.
 
-**Decide here:** compare them with the originals. If they are not clearly shorter and easier to read, leave this milestone out.
+**Decided:** it stays. The same functions, formatted the same way, without `verify_email`:
+
+| File | Authr today | With `Table` |
+| --- | --- | --- |
+| `accounts.rs` | 422 lines | 139 lines |
+| `verifications.rs` | 250 lines | 104 lines |
+
+What is left is the logic: which row is locked, what is compared, and what changes. The port was only used for this comparison and is not part of the repository. It had three of the six token fields, so a complete one is slightly longer.
 
 ## 6. Finish
 
-- [ ] The example `notes`, whose fields come from two modules, with generated files and without Authr.
-- [ ] README with a quick start, the table of changes, and what is not supported.
-- [ ] The public API is complete and documented. After this, only what Authr turns out to need is changed.
+- [x] The example `notes`, whose fields come from two modules, with generated files and without Authr.
+- [x] README with a quick start, the table of changes, and what is not supported.
+- [x] The public API is complete and documented. After this, only what Authr turns out to need is changed.
 
 ## 7. Authr
 
@@ -195,26 +222,26 @@ Everything in one go, in the order in which the code depends on it. The full tes
 
 **Schema and tables**
 
-- [ ] Use `unischema` in `registrar.schema()` and `store.schema()`, and delete `authr_core/src/schema`.
-- [ ] Add `AuthrBuilder::schema()`, which only runs the step in which plugins register, and `AuthrBuilder::create_tables()`. Without the latter, `build` only checks, and the error says how to write the files.
-- [ ] Delete `migrations/`, `auth/database/migrations/` and `AuthRegistrar::migrations`.
-- [ ] Let the test application use `create_tables`, and replace the tests of startup messages.
+- [x] Use `unischema` in `registrar.schema()` and `store.schema()`, and delete `authr_core/src/schema`.
+- [x] Add `AuthrBuilder::schema()`, which only runs the step in which plugins register, and `AuthrBuilder::create_tables()`. Without the latter, `build` only checks, and the error says how to write the files.
+- [x] Delete `migrations/`, `auth/database/migrations/` and `AuthRegistrar::migrations`.
+- [x] Let the test application use `create_tables`, and replace the tests of startup messages.
 
 **Requests**
 
-- [ ] Use `Input` in `sign_up_email`, `update_user` and `update_session`, and delete the copied code.
+- [x] Use `Input` in `sign_up_email`, `update_user` and `update_session`, and delete the copied code.
 
 **Rows**, if milestone 5 was kept
 
-- [ ] Convert `verification`, `account`, `user` and `session`.
-- [ ] Encrypted values that were written before still decrypt. A test holds one from today's version.
-- [ ] `cargo bench -p authr_plugins --bench auth` and the tests that count SQL statements show no difference.
+- [x] Convert `verification`, `account`, `user` and `session`.
+- [x] Encrypted values that were written before still decrypt. A test holds one from today's version.
+- [x] `cargo bench -p authr_plugins --bench auth` and the tests that count SQL statements show no difference. The statements are the same. Requests of signed-in users are 7 to 9% faster, sign-ins 3 to 5% slower (about 25 µs), and the OAuth callback is within the noise.
 
 **The rest**
 
-- [ ] Add this repository to `.github/actions/setup`.
-- [ ] Update both examples, the README, `PLUGINS.md` and the changelog.
-- [ ] Rewrite the display name plugin of the tests, and add one whose table has encryption, a timestamp and JSON.
+- [x] Add this repository to `.github/actions/setup`.
+- [x] Update both examples, the README, `PLUGINS.md` and the changelog.
+- [x] Rewrite the display name plugin of the tests, and add one whose table has encryption, a timestamp and JSON.
 
 **Done when** there is no SQL in `authr_plugins` outside of tests, and all its tests pass on every database, also with renamed tables.
 

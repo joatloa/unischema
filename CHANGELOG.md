@@ -15,6 +15,11 @@ Not released yet.
   - `compare` finds the changes between a `Snapshot` and a schema, without a database.
   - `check` compares a database with the schema when the application starts.
   - `create_tables` creates everything in a new database.
+- The `rows` feature:
+  - `#[derive(Entity)]` describes a table by a struct, with a constant for each column.
+  - `Table` finds, locks, inserts, updates, saves and deletes rows, and takes joined rows apart.
+  - `transaction` runs a transaction with an error type of your own.
+  - `Cipher` encrypts single fields, and `Stored` stores types of your own.
 - `EntityDef::additional_fields`: the fields that were added after an entity was registered.
 - The `http` feature, for Uniroute:
   - `Input` reads a JSON body with typed and additional fields, and `client_input` checks additional fields from other sources.

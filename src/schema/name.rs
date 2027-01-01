@@ -1,7 +1,7 @@
 use super::SchemaError;
 
 /// The longest identifier PostgreSQL keeps. MySQL allows one more character.
-pub(crate) const MAX_NAME_BYTES: usize = 63;
+const MAX_NAME_BYTES: usize = 63;
 
 /// Rejects names that cannot be used safely as an identifier.
 ///
@@ -38,4 +38,29 @@ pub(super) fn validate_name(kind: &'static str, name: &str) -> Result<(), Schema
 /// Compares names the way MySQL and SQLite do for columns.
 pub(crate) fn same_name(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
+}
+
+// -------------------- Derived Names --------------------
+
+#[cfg(any(feature = "migrate", feature = "rows"))]
+/// Shortens a derived name that is too long, keeping it unique with a hash.
+/// PostgreSQL would cut it off instead, and MySQL would reject it.
+pub(crate) fn shorten(name: String) -> String {
+    if name.len() <= MAX_NAME_BYTES {
+        return name;
+    }
+
+    // FNV-1a: stable across releases, unlike the hasher of the standard library.
+    let hash = name.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    });
+    let end = name.floor_char_boundary(MAX_NAME_BYTES - 9);
+
+    format!("{}_{hash:08x}", &name[..end])
+}
+
+/// The name of the index over some columns, unless it is taken.
+#[cfg(any(feature = "migrate", feature = "rows"))]
+pub(crate) fn index_name(table: &str, columns: &[&str]) -> String {
+    format!("idx_{table}_{}", columns.join("_"))
 }
