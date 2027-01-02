@@ -67,7 +67,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## See everything together
 
-[`examples/notes`](https://github.com/joatloa/unischema/tree/main/examples/notes) is a small application with a table, a second module that adds a field to it, generated files and an endpoint. Run it in the repository:
+[`examples/notes`](https://github.com/joatloa/unischema/tree/main/crates/unischema/examples/notes) is a small application with a table, a second module that adds a field to it, generated files and an endpoint. Run it in the repository:
 
 ```bash
 cargo run --example notes --all-features

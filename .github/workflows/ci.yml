@@ -90,7 +90,7 @@ jobs:
           cache-key: msrv
           toolchain: "1.100.0"
       # The `rust-version` in Cargo.toml.
-      - run: cargo check --all-features
+      - run: cargo check --workspace --all-features
 
   dependencies:
     name: Advisories and licenses

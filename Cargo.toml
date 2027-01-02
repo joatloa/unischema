@@ -1,103 +1,16 @@
-[package]
-name = "unischema"
-version = "0.1.0"
+[workspace]
+resolver = "3"
+members = [
+    "crates/unischema",
+    "crates/derive",
+]
+
+[workspace.package]
 edition = "2024"
 rust-version = "1.100"
 authors = ["joatloa"]
 license = "MIT"
-description = "Describes database tables at run time, and writes and checks their migrations."
-readme = "README.md"
 repository = "https://github.com/joatloa/unischema"
-documentation = "https://docs.rs/unischema"
-keywords = ["database", "schema", "migration", "sql"]
-categories = ["database"]
-exclude = [
-    "/tests/**",
-    "/docs",
-    "/docweave.yaml",
-    "/extensions",
-    "/package.json",
-    "/package-lock.json",
-]
-
-[workspace]
-members = ["derive"]
-resolver = "3"
-
-[package.metadata.docs.rs]
-all-features = true
-
-[dependencies]
-# Values, defaults and validation
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-serde_json = "1"
-
-# Error handling
-thiserror = "2"
-
-# Snapshots and request bodies
-serde = { version = "1", features = ["derive"], optional = true }
-
-# Migrations and rows
-unidatabase = { path = "../unidatabase", version = "0.2.0", default-features = false, optional = true }
-uniquery = { path = "../uniquery", version = "0.3.0", features = ["chrono", "json"], optional = true }
-
-# Rows
-unischema-derive = { path = "derive", version = "0.1.0", optional = true }
-uuid = { version = "1", optional = true }
-
-# Requests
-uniroute = { path = "../uniroute", version = "0.3.0", optional = true }
-utoipa = { version = "6", optional = true }
-
-[dev-dependencies]
-# Database adapters used by the integration suite
-unidatabase = { path = "../unidatabase", version = "0.2.0", features = ["full"] }
-sqlx = { version = "0.8", default-features = false, features = ["migrate", "runtime-tokio-rustls"] }
-diesel = { version = "2.4.1", default-features = false, features = ["std"] }
-diesel-async = { version = "0.10.1", default-features = false, features = ["deadpool", "migrations"] }
-diesel_migrations = "2.3"
-
-# Async testing
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-
-# IDs of rows
-uuid = { version = "1", features = ["v4"] }
-
-# Directories for migration files
-tempfile = "3"
-
-[features]
-default = []
-
-# Snapshot, comparison, migration files and startup check
-migrate = ["dep:serde", "dep:unidatabase", "dep:uniquery", "chrono/clock"]
-
-# `#[derive(Entity)]`, and reading and writing rows
-rows = ["dep:unidatabase", "dep:unischema-derive", "dep:uniquery", "dep:uuid", "chrono/clock", "unidatabase/uniquery-types"]
-
-# Additional fields in requests, responses and the OpenAPI document
-http = ["dep:serde", "dep:uniroute", "dep:utoipa"]
-
-[[test]]
-name = "migrate"
-path = "tests/migrate/main.rs"
-required-features = ["migrate"]
-
-[[test]]
-name = "http"
-required-features = ["http"]
-
-[[test]]
-name = "rows"
-required-features = ["migrate", "rows"]
-
-[[example]]
-name = "notes"
-path = "examples/notes/main.rs"
-required-features = ["http", "migrate", "rows"]
-# Keeps its migration files up to date.
-test = true
 
 # Unidatabase asks for the published version.
 [patch.crates-io]

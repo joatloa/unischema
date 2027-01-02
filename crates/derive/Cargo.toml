@@ -1,12 +1,12 @@
 [package]
 name = "unischema-derive"
 version = "0.1.0"
-edition = "2024"
-rust-version = "1.100"
-authors = ["joatloa"]
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
 description = "Derive macro for Unischema's Entity"
-repository = "https://github.com/joatloa/unischema"
+repository.workspace = true
 
 [lib]
 proc-macro = true
